@@ -2,6 +2,7 @@
 import json
 import os
 import random
+from threading import Timer  # Таймер үшін қажетті класс
 
 import telebot
 from telebot import types
@@ -114,6 +115,34 @@ adam = {}
 timers = {}
 
 
+def уакыт_бытты(group_id):
+    """10 минут ішінде сөз табылмаса, ойынды автоматты түрде аяқтайтын функция"""
+    if oyyn_basyldy.get(group_id):
+        oyyn_basyldy[group_id] = False
+        жасырылған_сөз = sozdik.get(group_id, "белгісіз")
+        try:
+            bot.send_message(
+                group_id, 
+                f"⏰ <b>Уақыт бітті! (10 минут)</b>\n"
+                f"Ешкім сөзді таба алмады. Жасырылған сөз: <b>{жасырылған_сөз}</b> 🐊\n"
+                f"Жаңа ойын бастау үшін /play деп жазыңыз.",
+                parse_mode="HTML"
+            )
+        except Exception as e:
+            print(f"Хабарлама жіберу қатесі: {e}")
+
+
+def таймерді_қосу(group_id):
+    """Ескі таймер болса өшіріп, жаңа 10 минуттық таймерді іске қосады"""
+    if group_id in timers:
+        timers[group_id].cancel()
+    
+    # 600 секунд = 10 минут
+    t = Timer(600.0, уакыт_бытты, args=[group_id])
+    timers[group_id] = t
+    t.start()
+
+
 @bot.message_handler(commands=["start"])
 def start(message):
     bot.reply_to(
@@ -144,7 +173,10 @@ def play(message):
     )
 
     profile_link = f'<a href="tg://user?id={player.id}">{player.first_name}</a>'
-    bot.send_message(group_id, f"🐊 {profile_link} қолтырауын!", parse_mode="HTML", reply_markup=markup)
+    bot.send_message(group_id, f"🐊 {profile_link} қолтырауын!\n⏱ Сөзді түсіндіруге 10 минут бар!", parse_mode="HTML", reply_markup=markup)
+    
+    # Ойын басталғанда таймерді іске қосамыз
+    таймерді_қосу(group_id)
 
 
 @bot.callback_query_handler(func=lambda call: True)
@@ -239,6 +271,7 @@ def guess(message):
         upaidar[group_id][winner.first_name] += 1
         save_scores()
 
+        # Біреу сөзді тапқанда ескі таймерді тоқтатамыз
         if group_id in timers:
             timers[group_id].cancel()
 
@@ -253,10 +286,14 @@ def guess(message):
 
         bot.send_message(
             group_id,
-            f"🐊 Енді жаңа қолтырауын — {name}!",
+            f"🐊 Енді жаңа қолтырауын — {name}!\n⏱ Жаңа 10 минуттық таймер басталды!",
             parse_mode="HTML",
             reply_markup=markup,
         )
+        
+        # Келесі адам үшін жаңа таймер қосамыз
+        # (Егер жаңа адамға көшкенде таймердің басынан басталғанын қаласаңыз)
+        таймерді_қосу(group_id)
 
 
 if __name__ == "__main__":
